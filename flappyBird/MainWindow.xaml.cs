@@ -121,7 +121,6 @@ namespace flappyBird
         {
             rainEnabled = (bool)rainCheckBox.IsChecked;
 
-            // eső állapot reset
             rainActive = false;
             rainCounter = 0;
             windStrength = 0;
@@ -173,6 +172,18 @@ namespace flappyBird
             timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(16) };
             timer.Tick += (s, a) => GameTick();
             timer.Start();
+
+            // ha eső be van kapcsolva, induláskor azonnal esik
+            if (rainEnabled)
+            {
+                rainActive = true;
+                rainCounter = 0;
+                jumpPower = -5;
+                windStrength = (rand.NextDouble() - 0.5) * 4;
+                rainCloudOverlay.Visibility = Visibility.Visible;
+                rainCloudOverlay.Fill = new SolidColorBrush(Color.FromArgb(80, 50, 50, 50));
+                CreateRaindrops();
+            }
         }
 
         void UpdateBirdAnimation()
@@ -257,7 +268,50 @@ namespace flappyBird
         {
             rainCounter++;
 
-            if (!rainActive)
+            if (rainActive)
+            {
+                for (int i = raindrops.Count - 1; i >= 0; i--)
+                {
+                    raindrops[i].Y += 9;
+                    raindrops[i].X += windStrength;
+
+                    Canvas.SetLeft(raindrops[i].Rect, raindrops[i].X);
+                    Canvas.SetTop(raindrops[i].Rect, raindrops[i].Y);
+
+                    // ha leesik vagy kimegy, visszarakom felülre
+                    if (raindrops[i].Y > 512 || raindrops[i].X < -50 || raindrops[i].X > 850)
+                    {
+                        raindrops[i].Y = rand.Next(-300, 0);
+                        raindrops[i].X = rand.Next(0, 800);
+                        Canvas.SetLeft(raindrops[i].Rect, raindrops[i].X);
+                        Canvas.SetTop(raindrops[i].Rect, raindrops[i].Y);
+                    }
+                }
+
+                // ha lejárt az eső időtartama, álljon vissza minden
+                if (rainCounter > rainDuration)
+                {
+                    rainActive = false;
+                    rainCounter = 0;
+                    jumpPower = jumpPowerOriginal;
+                    rainCloudOverlay.Visibility = Visibility.Hidden;
+
+                    // cseppek elrejtve, de megmaradnak, hogy legközelebb újra használjam
+                    foreach (var drop in raindrops)
+                    {
+                        drop.Y = rand.Next(-300, 0);
+                        drop.X = rand.Next(0, 800);
+                        Canvas.SetLeft(drop.Rect, drop.X);
+                        Canvas.SetTop(drop.Rect, drop.Y);
+                        drop.Rect.Visibility = Visibility.Hidden;
+                    }
+                }
+
+                return;
+            }
+
+            // ha épp nem esik, csak a cooldown-t mérem, és ha letelt, újra esik
+            if (!rainActive && rainEnabled)
             {
                 if (rainCounter > rainCooldown)
                 {
@@ -267,33 +321,17 @@ namespace flappyBird
                     windStrength = (rand.NextDouble() - 0.5) * 4;
                     rainCloudOverlay.Visibility = Visibility.Visible;
                     rainCloudOverlay.Fill = new SolidColorBrush(Color.FromArgb(80, 50, 50, 50));
-                    CreateRaindrops();
+
+                    if (raindrops.Count == 0)
+                        CreateRaindrops();
+                    else
+                    {
+                        foreach (var drop in raindrops)
+                        {
+                            drop.Rect.Visibility = Visibility.Visible;
+                        }
+                    }
                 }
-                return;
-            }
-
-            for (int i = raindrops.Count - 1; i >= 0; i--)
-            {
-                raindrops[i].Y += 9;
-                raindrops[i].X += windStrength;
-
-                Canvas.SetLeft(raindrops[i].Rect, raindrops[i].X);
-                Canvas.SetTop(raindrops[i].Rect, raindrops[i].Y);
-
-                if (raindrops[i].Y > 512 || raindrops[i].X < -50 || raindrops[i].X > 850)
-                {
-                    background.Children.Remove(raindrops[i].Rect);
-                    raindrops.RemoveAt(i);
-                }
-            }
-
-            if (rainCounter > rainDuration)
-            {
-                rainActive = false;
-                rainCounter = 0;
-                jumpPower = jumpPowerOriginal;
-                rainCloudOverlay.Visibility = Visibility.Hidden;
-                raindrops.Clear();
             }
         }
 
@@ -395,11 +433,25 @@ namespace flappyBird
             pipeCounter = 0;
             animFrame = 0;
             jumpPower = jumpPowerOriginal;
+
             rainActive = false;
             rainCounter = 0;
             windStrength = 0;
 
-            scoreText.Text = "Score: 0";
+            // cseppek reset, elrejtve
+            foreach (var drop in raindrops)
+            {
+                drop.Y = rand.Next(-300, 0);
+                drop.X = rand.Next(0, 800);
+                Canvas.SetLeft(drop.Rect, drop.X);
+                Canvas.SetTop(drop.Rect, drop.Y);
+                drop.Rect.Visibility = Visibility.Hidden;
+            }
+
+            if (rainCloudOverlay != null)
+                rainCloudOverlay.Visibility = Visibility.Hidden;
+
+            scoreText.Text = "Score:";
             gameOverText.Visibility = Visibility.Hidden;
 
             for (int i = pipes.Count - 1; i >= 0; i--)
@@ -408,15 +460,6 @@ namespace flappyBird
                 background.Children.Remove(pipes[i].Bottom);
             }
             pipes.Clear();
-
-            for (int i = raindrops.Count - 1; i >= 0; i--)
-            {
-                background.Children.Remove(raindrops[i].Rect);
-            }
-            raindrops.Clear();
-
-            if (rainCloudOverlay != null)
-                rainCloudOverlay.Visibility = Visibility.Hidden;
 
             Canvas.SetTop(birdRect, birdY);
             timer?.Stop();
