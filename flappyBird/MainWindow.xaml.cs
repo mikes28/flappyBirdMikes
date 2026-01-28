@@ -18,51 +18,126 @@ namespace flappyBird
         public bool Scored { get; set; }
     }
 
+    public class Raindrop
+    {
+        public Rectangle Rect { get; set; }
+        public double Y { get; set; }
+        public double X { get; set; }
+        public double Wind { get; set; }
+    }
+
     public partial class MainWindow : Window
     {
         DispatcherTimer timer;
+        DispatcherTimer animTimer;
 
-        // Madár
         double birdY = 213;
         double birdVel = 0;
-        const double gravity = 0.5;
-        const double jumpPower = -8;
+        double gravity = 0.5;
+        double jumpPower = -8;
+        double jumpPowerOriginal = -8;
         Rectangle birdRect;
+        string selectedBirdColor = "bluebird";
+        int animFrame = 0;
 
-        // Csövek
         List<Pipe> pipes = new List<Pipe>();
         int pipeCounter = 0;
 
-        // Pontszám
+        bool rainEnabled = false;
+        bool rainActive = false;
+        int rainCounter = 0;
+        int rainDuration = 400;
+        int rainCooldown = 600;
+        List<Raindrop> raindrops = new List<Raindrop>();
+        Rectangle rainCloudOverlay;
+        double windStrength = 0;
+
         int score = 0;
         TextBlock scoreText;
         TextBlock gameOverText;
         bool gameOver = false;
+        bool gameStarted = false;
 
         Random rand = new Random();
 
         public MainWindow()
         {
             InitializeComponent();
-            Loaded += (s, e) => Start();
+            Loaded += (s, e) => Init();
+
             KeyDown += (s, e) =>
             {
                 if (e.Key == Key.Space)
                 {
                     if (gameOver) Reset();
-                    else birdVel = jumpPower;
+                    else if (gameStarted) birdVel = jumpPower;
                 }
             };
         }
 
-        void Start()
+        void Init()
         {
-            // Madár referencia
-            if (bird.Children.Count > 0)
-                birdRect = (Rectangle)bird.Children[0];
+            birdRect = (Rectangle)bird.Children[0];
+            menuCanvas.Visibility = Visibility.Visible;
 
-            // UI szövegek
-            scoreText = new TextBlock { Text = "Score: 0", FontSize = 24, Foreground = Brushes.White };
+            animFrame = 0;
+            UpdateBirdAnimation();
+        }
+
+        void SelectBlue(object sender, RoutedEventArgs e)
+        {
+            selectedBirdColor = "bluebird";
+            blueBirdBtn.Background = Brushes.LightGreen;
+            redBirdBtn.Background = Brushes.White;
+            yellowBirdBtn.Background = Brushes.White;
+
+            animFrame = 0;
+            UpdateBirdAnimation();
+        }
+
+        void SelectRed(object sender, RoutedEventArgs e)
+        {
+            selectedBirdColor = "redbird";
+            blueBirdBtn.Background = Brushes.White;
+            redBirdBtn.Background = Brushes.LightGreen;
+            yellowBirdBtn.Background = Brushes.White;
+
+            animFrame = 0;
+            UpdateBirdAnimation();
+        }
+
+        void SelectYellow(object sender, RoutedEventArgs e)
+        {
+            selectedBirdColor = "yellowbird";
+            blueBirdBtn.Background = Brushes.White;
+            redBirdBtn.Background = Brushes.White;
+            yellowBirdBtn.Background = Brushes.LightGreen;
+
+            animFrame = 0;
+            UpdateBirdAnimation();
+        }
+
+        void StartGame(object sender, RoutedEventArgs e)
+        {
+            rainEnabled = (bool)rainCheckBox.IsChecked;
+
+            // eső állapot reset
+            rainActive = false;
+            rainCounter = 0;
+            windStrength = 0;
+            raindrops.Clear();
+            if (rainCloudOverlay != null)
+                rainCloudOverlay.Visibility = Visibility.Hidden;
+
+            menuCanvas.Visibility = Visibility.Hidden;
+            gameStarted = true;
+
+            scoreText = new TextBlock
+            {
+                Text = "Score: 0",
+                FontSize = 24,
+                Foreground = Brushes.White
+            };
             Canvas.SetLeft(scoreText, 10);
             Canvas.SetTop(scoreText, 10);
             Panel.SetZIndex(scoreText, 10);
@@ -81,29 +156,62 @@ namespace flappyBird
             Panel.SetZIndex(gameOverText, 10);
             background.Children.Add(gameOverText);
 
-            // Timer
+            rainCloudOverlay = new Rectangle
+            {
+                Width = 800,
+                Height = 512,
+                Fill = new SolidColorBrush(Color.FromArgb(0, 100, 100, 100)),
+                Visibility = Visibility.Hidden
+            };
+            Panel.SetZIndex(rainCloudOverlay, 11);
+            background.Children.Add(rainCloudOverlay);
+
+            animTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
+            animTimer.Tick += (s, a) => UpdateBirdAnimation();
+            animTimer.Start();
+
             timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(16) };
-            timer.Tick += (s, e) => GameTick();
+            timer.Tick += (s, a) => GameTick();
             timer.Start();
+        }
+
+        void UpdateBirdAnimation()
+        {
+            if (!gameStarted || gameOver) return;
+
+            animFrame = (animFrame + 1) % 3;
+            string[] frames = new string[]
+            {
+                $"assets/birds/{selectedBirdColor}/{selectedBirdColor}-downflap.png",
+                $"assets/birds/{selectedBirdColor}/{selectedBirdColor}-midflap.png",
+                $"assets/birds/{selectedBirdColor}/{selectedBirdColor}-upflap.png"
+            };
+
+            try
+            {
+                BitmapImage birdImage = new BitmapImage(new Uri("pack://application:,,,/" + frames[animFrame], UriKind.Absolute));
+                birdRect.Fill = new ImageBrush { ImageSource = birdImage };
+            }
+            catch { }
         }
 
         void GameTick()
         {
             if (gameOver) return;
 
-            // Madár fizika
+            if (rainEnabled)
+                HandleRain();
+
             birdVel += gravity;
             birdY += birdVel;
             Canvas.SetTop(birdRect, birdY);
 
-            // Határok
             if (birdY < 0 || birdY > 421)
             {
                 GameEnd();
                 return;
             }
 
-            // Csövek spawn
             pipeCounter++;
             if (pipeCounter > 90)
             {
@@ -111,7 +219,6 @@ namespace flappyBird
                 SpawnPipe();
             }
 
-            // Csövek frissítése
             for (int i = pipes.Count - 1; i >= 0; i--)
             {
                 pipes[i].X -= 3;
@@ -119,7 +226,6 @@ namespace flappyBird
                 Canvas.SetLeft(pipes[i].Top, pipes[i].X);
                 Canvas.SetLeft(pipes[i].Bottom, pipes[i].X);
 
-                // Pont
                 if (!pipes[i].Scored && pipes[i].X < 84)
                 {
                     pipes[i].Scored = true;
@@ -127,7 +233,6 @@ namespace flappyBird
                     scoreText.Text = "Score: " + score;
                 }
 
-                // Törlés
                 if (pipes[i].X < -100)
                 {
                     background.Children.Remove(pipes[i].Top);
@@ -136,7 +241,6 @@ namespace flappyBird
                     continue;
                 }
 
-                // Ütközés
                 double topY = Canvas.GetTop(pipes[i].Top);
                 double bottomY = Canvas.GetTop(pipes[i].Bottom);
 
@@ -146,6 +250,80 @@ namespace flappyBird
                     GameEnd();
                     return;
                 }
+            }
+        }
+
+        void HandleRain()
+        {
+            rainCounter++;
+
+            if (!rainActive)
+            {
+                if (rainCounter > rainCooldown)
+                {
+                    rainActive = true;
+                    rainCounter = 0;
+                    jumpPower = -5;
+                    windStrength = (rand.NextDouble() - 0.5) * 4;
+                    rainCloudOverlay.Visibility = Visibility.Visible;
+                    rainCloudOverlay.Fill = new SolidColorBrush(Color.FromArgb(80, 50, 50, 50));
+                    CreateRaindrops();
+                }
+                return;
+            }
+
+            for (int i = raindrops.Count - 1; i >= 0; i--)
+            {
+                raindrops[i].Y += 9;
+                raindrops[i].X += windStrength;
+
+                Canvas.SetLeft(raindrops[i].Rect, raindrops[i].X);
+                Canvas.SetTop(raindrops[i].Rect, raindrops[i].Y);
+
+                if (raindrops[i].Y > 512 || raindrops[i].X < -50 || raindrops[i].X > 850)
+                {
+                    background.Children.Remove(raindrops[i].Rect);
+                    raindrops.RemoveAt(i);
+                }
+            }
+
+            if (rainCounter > rainDuration)
+            {
+                rainActive = false;
+                rainCounter = 0;
+                jumpPower = jumpPowerOriginal;
+                rainCloudOverlay.Visibility = Visibility.Hidden;
+                raindrops.Clear();
+            }
+        }
+
+        void CreateRaindrops()
+        {
+            for (int i = 0; i < 100; i++)
+            {
+                double randomX = rand.Next(0, 800);
+
+                Rectangle drop = new Rectangle
+                {
+                    Width = 3,
+                    Height = 15,
+                    Fill = Brushes.LightBlue,
+                    Opacity = 0.85,
+                    RenderTransform = new RotateTransform(25)
+                };
+
+                Canvas.SetLeft(drop, randomX);
+                Canvas.SetTop(drop, rand.Next(-300, 0));
+                Panel.SetZIndex(drop, 12);
+                background.Children.Add(drop);
+
+                raindrops.Add(new Raindrop
+                {
+                    Rect = drop,
+                    Y = Canvas.GetTop(drop),
+                    X = randomX,
+                    Wind = (rand.NextDouble() - 0.5) * 2
+                });
             }
         }
 
@@ -165,7 +343,6 @@ namespace flappyBird
                 Height = 512 - (gapY + gap)
             };
 
-            // Csövek képe
             BitmapImage pipeImage = new BitmapImage(new Uri("pack://application:,,,/assets/pipe-green.png", UriKind.Absolute));
 
             top.Fill = new ImageBrush { ImageSource = pipeImage };
@@ -191,24 +368,37 @@ namespace flappyBird
             });
         }
 
-        bool Collide(double x1, double y1, double w1, double h1, double x2, double y2, double w2, double h2)
+        bool Collide(double x1, double y1, double w1, double h1,
+                     double x2, double y2, double w2, double h2)
         {
-            return x1 < x2 + w2 && x1 + w1 > x2 && y1 < y2 + h2 && y1 + h1 > y2;
+            return x1 < x2 + w2 &&
+                   x1 + w1 > x2 &&
+                   y1 < y2 + h2 &&
+                   y1 + h1 > y2;
         }
 
         void GameEnd()
         {
             gameOver = true;
             gameOverText.Visibility = Visibility.Visible;
+            timer.Stop();
+            animTimer.Stop();
         }
 
         void Reset()
         {
             gameOver = false;
+            gameStarted = false;
             birdY = 213;
             birdVel = 0;
             score = 0;
             pipeCounter = 0;
+            animFrame = 0;
+            jumpPower = jumpPowerOriginal;
+            rainActive = false;
+            rainCounter = 0;
+            windStrength = 0;
+
             scoreText.Text = "Score: 0";
             gameOverText.Visibility = Visibility.Hidden;
 
@@ -219,7 +409,23 @@ namespace flappyBird
             }
             pipes.Clear();
 
+            for (int i = raindrops.Count - 1; i >= 0; i--)
+            {
+                background.Children.Remove(raindrops[i].Rect);
+            }
+            raindrops.Clear();
+
+            if (rainCloudOverlay != null)
+                rainCloudOverlay.Visibility = Visibility.Hidden;
+
             Canvas.SetTop(birdRect, birdY);
+            timer?.Stop();
+            animTimer?.Stop();
+
+            animFrame = 0;
+            UpdateBirdAnimation();
+
+            menuCanvas.Visibility = Visibility.Visible;
         }
     }
 }

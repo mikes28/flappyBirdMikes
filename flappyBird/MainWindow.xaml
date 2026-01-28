@@ -7,7 +7,7 @@
         mc:Ignorable="d"
         Title="Flappy Bird" Height="512" Width="800" ResizeMode="NoResize" Background="Black">
     <Grid>
-        <!-- Háttér -->
+        <!-- hatter -->
         <Canvas x:Name="background" Panel.ZIndex="0" Background="White">
             <Rectangle Width="2000" Height="512" Canvas.Left="0" Canvas.Top="0">
                 <Rectangle.Fill>
@@ -20,7 +20,7 @@
             </Rectangle>
         </Canvas>
 
-        <!-- Talaj (base) -->
+        <!-- base -->
         <Canvas x:Name="baseCanvas" Panel.ZIndex="1">
             <Rectangle Width="816" Height="112" Canvas.Left="0" Canvas.Top="421">
                 <Rectangle.Fill>
@@ -32,13 +32,40 @@
             </Rectangle>
         </Canvas>
 
-        <!-- Madár -->
+        <!-- madar -->
         <Canvas x:Name="bird" Panel.ZIndex="2">
-            <Rectangle Width="34" Height="24" Canvas.Left="84" Canvas.Top="213">
+            <Rectangle Width="34" Height="24" Canvas.Left="84" Canvas.Top="213" x:Name="birdImage">
                 <Rectangle.Fill>
                     <ImageBrush ImageSource="assets/birds/bluebird/bluebird-midflap.png" />
                 </Rectangle.Fill>
             </Rectangle>
+        </Canvas>
+
+        <!-- menu -->
+        <Canvas x:Name="menuCanvas" Panel.ZIndex="20" Background="Black" Opacity="0.9">
+            <TextBlock Text="FLAPPY BIRD" FontSize="48" FontWeight="Bold" Foreground="White" 
+                       Canvas.Left="150" Canvas.Top="50" TextAlignment="Center" Width="500"/>
+
+            <TextBlock Text="Madár szín:" FontSize="20" Foreground="White" 
+                       Canvas.Left="250" Canvas.Top="150"/>
+
+            <Button Name="blueBirdBtn" Content="Kék" Width="100" Height="40" 
+                    Canvas.Left="150" Canvas.Top="200" FontSize="14" Click="SelectBlue"/>
+            <Button Name="redBirdBtn" Content="Piros" Width="100" Height="40" 
+                    Canvas.Left="350" Canvas.Top="200" FontSize="14" Click="SelectRed"/>
+            <Button Name="yellowBirdBtn" Content="Sárga" Width="100" Height="40" 
+                    Canvas.Left="550" Canvas.Top="200" FontSize="14" Click="SelectYellow"/>
+
+            <TextBlock Text="Eső:" FontSize="20" Foreground="White" 
+                       Canvas.Left="250" Canvas.Top="280"/>
+
+            <CheckBox Name="rainCheckBox" Canvas.Left="350" Canvas.Top="285" Width="20" Height="20"/>
+            <TextBlock Text="Eső engedélyezése" FontSize="14" Foreground="White" 
+                       Canvas.Left="380" Canvas.Top="283"/>
+
+            <Button Name="startBtn" Content="JÁTÉK INDÍTÁSA" Width="200" Height="50" 
+                    Canvas.Left="300" Canvas.Top="380" FontSize="16" FontWeight="Bold" 
+                    Foreground="White" Background="Green" Click="StartGame"/>
         </Canvas>
     </Grid>
 </Window>
